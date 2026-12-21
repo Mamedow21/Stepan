@@ -67,3 +67,7 @@ _screenshots/
 *.docx
 ~$*
 
+.venv/
+*.sqlite3
+*.pdf
+.env

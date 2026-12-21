@@ -42,3 +42,6 @@ python -m coverage report --show-missing
 `C1..C8 → E1..E8`, эквивалентное разбиение, граничные значения),
 нашёл и исправил дефекты BR-01 и BR-02. Покрытие с учётом ветвей — 99 %,
 `flake8` — 0 замечаний. Подробности — в каталоге `docs/`.
+
+## ЛР № 5 · v1.2.0
+[Запуск Django и API](docs/database.md) · [Протокол](docs/database_test.md) · [Сравнение СУБД](docs/database_comparison.md)
