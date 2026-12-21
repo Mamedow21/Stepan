@@ -1,0 +1,47 @@
+﻿<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Студенты | ЛГТУ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#162946;font:15px 'Segoe UI',sans-serif;--panel:white;--line:#dce4ec;--accent:#006f70}body.dark{background:#111c28;color:#eef7ff;--panel:#203249;--line:#415574;--accent:#65ddd1;color-scheme:dark}header,section,footer,form{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{padding:17px 5%;background:#122e4e;color:white}header b{letter-spacing:2px}a{color:inherit}main{margin:30px auto;width:90%;max-width:1440px}article,dialog{border-radius:16px;background:var(--panel);color:inherit;border:1px solid var(--line);overflow:auto}form,footer{padding:18px}button,select,input{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:inherit}button{cursor:pointer;font-weight:600}button:hover{border-color:#00b1ae}input[type=search]{flex:1;min-width:190px}.primary{background:#007975;color:white;border:none}.push{margin-left:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}th{background:#8496af18;font-size:14px}th button,td button{border:0;padding:4px;background:none;color:var(--accent)}small{display:block;opacity:.75}tr.bad{background:#f9705011;box-shadow:inset 4px 0 #dc654c}em{font-style:normal;font-weight:600;color:var(--accent)}.bad em{color:#ce593b}dialog{width:440px}dialog form{display:grid}dialog::backdrop{background:#10294788}h1{margin:0}section{margin:20px 0}details{margin:18px 0;overflow:auto}summary{cursor:pointer;font-weight:600;color:var(--accent)}#min{width:82px}#error{color:#dd5032;white-space:pre-wrap}
+</style>
+<body class="{{p.theme_mode}}"><header><b>ЛГТУ</b> / Университетский колледж <span class="push">● {{db}} · Django ORM</span><a href="/api/docs/">Swagger UI ↗</a></header>
+<main><section><div><h1>Студенты</h1>{{count}} студентов · {{groups|length}} группы · {{grades}} оценок</div><button class="push" id="theme">◐ Тема</button><button class="primary" onclick="edit()">＋ Добавить студента</button></section>
+<article><form id="filters" onsubmit="return false"><input name="search" type="search" placeholder="ФИО или номер зачётки"><select name="group" id="groups"><option value="">Все группы</option>{% for g in groups %}<option value="{{g.id}}" data-course="{{g.course}}">{{g.code}}</option>{% endfor %}</select><select name="course"><option value="">Все курсы</option>{% for i in '123456' %}<option value="{{i}}">Курс {{i}}</option>{% endfor %}</select><select name="status"><option value="">Все статусы</option><option value="scholar">Стипендиаты</option><option value="excellent">Отличники</option><option value="debtor">Должники</option></select><label>Балл от <input id="min" name="min_gpa" type="number" min="0" max="5" step="0.01" value="{{p.min_gpa_filter|stringformat:'g'}}"></label><select name="page_size"><option>5</option><option>10</option><option>20</option></select></form>
+<table><thead><tr><th><button data-key="full_name">Студент</button></th><th><button data-key="group">Группа</button></th><th><button data-key="course">Курс</button></th><th><button data-key="gpa">Балл</button></th><th>Рекомендация</th><th>Риск долга¹</th><th>Действия</th></tr></thead><tbody id="rows"></tbody></table>
+<footer><span id="total"></span><button id="prev" class="push">←</button><span id="num"></span><button id="next">→</button></footer></article>
+<p>¹ Оценка на следующий семестр по учебной выборке. Решение принимает преподаватель.</p>
+<details id="stats"><summary>Аналитика по группам и дисциплинам</summary><table><thead><tr><th>Срез</th><th>Оценок</th><th>Среднее</th><th>σ (выб.)</th><th>Q1</th><th>Медиана</th><th>Q3</th></tr></thead><tbody id="data"></tbody></table></details></main>
+<dialog id="box"><form id="entry"></form><div id="error"></div></dialog>
+<template id="subjects"><select name="subject">{% for s in subjects %}<option value="{{s.id}}">{{s.title}}</option>{% endfor %}</select></template>
+<script>
+const $=id=>document.getElementById(id), f=$('filters'),form=$('entry'),box=$('box');
+let order='{{p.default_sort|escapejs}}',page=1,risk={},seq=0,timer;
+f.elements.status.value='{{p.status|escapejs}}'; f.elements.page_size.value='{{p.page_size}}';
+function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.type='button';b.onclick=fn;parent.append(b);return b}
+async function load(save=false){
+ const n=++seq,q=new URLSearchParams(new FormData(f));q.set('ordering',order);q.set('page',page);q.set('theme',document.body.className);
+ if(save){const body=new URLSearchParams(q);body.delete('search');body.set('csrfmiddlewaretoken','{{csrf_token}}');await fetch('/preferences/',{method:'POST',body})}
+ const res=await fetch('/api/students/?'+q),list=await res.json();if(seq!==n)return;
+ if(!res.ok){$('total').textContent='Проверьте параметры';return}
+ $('rows').replaceChildren();const count=+res.headers.get('X-Total-Count');$('total').textContent=`Найдено: ${count}`;$('num').textContent=page;$('prev').disabled=page===1;$('next').disabled=page*q.get('page_size')>=count;
+ for(const r of list){const tr=$('rows').insertRow();if(r.debtor)tr.className='bad';const name=tr.insertCell();name.textContent=r.full_name;name.append(document.createElement('small'));name.lastChild.textContent='№ '+r.record_id;
+ for(const v of [r.code,r.course,r.gpa?r.gpa.toFixed(2):'—'])tr.insertCell().textContent=v;
+ const tag=document.createElement('em');tag.textContent=r.debtor?'Погасить долг':r.excellent?'Отличник · стипендия':r.scholar?'Стипендия':'—';tr.insertCell().append(tag);
+ tr.insertCell().textContent=r.id in risk?Math.round(risk[r.id]*100)+' %':'—';const cell=tr.insertCell();
+ for(const a of ['Правка','Оценка','Перевод','Удалить'])button(cell,a,()=>edit(r,a));}
+ document.querySelectorAll('[data-key]').forEach(b=>{b.textContent=b.textContent.split(' ')[0]+(order===b.dataset.key?' ↑':order==='-'+b.dataset.key?' ↓':' ↕')});
+}
+function change(){page=1;clearTimeout(timer);timer=setTimeout(()=>load(true),190)}
+f.oninput=()=>{if(f.checkValidity())change()};$('prev').onclick=()=>{page--;load()};$('next').onclick=()=>{page++;load()};$('theme').onclick=()=>{document.body.className=document.body.className==='dark'?'light':'dark';load(true)};
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{order=order===b.dataset.key?'-'+order:b.dataset.key;change()});
+function edit(r={},a='Новый студент'){
+ let url='/api/students/'+(r.id?r.id+'/':''),method=r.id?'PATCH':'POST';form.replaceChildren();$('error').textContent='';form.append(a+' · '+(r.full_name||'ЛГТУ'));
+ const field=(name,label,type='text',value=r[name]||'')=>{const input=document.createElement('input');Object.assign(input,{name,type,value,required:name!=='email',placeholder:label});form.append(label,input);return input};
+ const g=$('groups').cloneNode(true);g.removeAttribute('id');g.remove(0);g.required=true;
+ if(a==='Удалить'){method='DELETE';form.append('Удалить студента вместе с оценками?')}
+ else if(a==='Перевод'){url+='promote/';method='POST';for(const o of [...g.options])if(+o.dataset.course!==r.course+1)o.remove();form.append(g.length?'Целевая группа':'Нет группы следующего курса',g)}
+ else if(a==='Оценка'){url='/api/grades/';method='POST';form.append($('subjects').content.cloneNode(true));field('student','','hidden',r.id);Object.assign(field('grade','Оценка','number'),{min:2,max:5});Object.assign(field('semester','Семестр','number'),{min:1,max:12});field('exam_date','Дата экзамена','date')}
+ else{field('full_name','ФИО');field('record_id','Номер зачётки');field('email','Email','email');if(r.id)g.value=r.group;form.append(g)}
+ button(form,'Отмена',()=>box.close());const send=button(form,a==='Удалить'?a:'Сохранить',null);send.type='submit';send.className='primary';
+ form.onsubmit=async e=>{e.preventDefault();const res=await fetch(url,{method,headers:{'Content-Type':'application/json','X-CSRFToken':'{{csrf_token}}'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});if(res.ok)location.reload();else $('error').textContent=JSON.stringify(await res.json())};box.showModal();
+}
+load();fetch('/api/analytics/summary/').then(r=>r.json()).then(s=>{risk=s.risk;for(const [name,v] of Object.entries({...s.groups,...s.subjects})){const row=$('data').insertRow();for(const x of [name,v.count,v.mean,v.std,v['25%'],v['50%'],v['75%']])row.insertCell().textContent=x}load();if(location.hash==='#stats'){$('stats').open=true;$('stats').scrollIntoView()}});
+</script></body></html>
